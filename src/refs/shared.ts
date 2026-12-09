@@ -215,7 +215,11 @@ export const t3Sync = Effect.fn("Shared.t3Sync")(function* (root: string) {
 
 export const hledgerStatus = (root: string) => presence(root, "hledger");
 
-/** `hledger --version` prints e.g. `hledger 1.52.4, mac-aarch64`. */
+/** `hledger --version` prints e.g. `hledger 1.52.4, mac-aarch64` or `hledger 2.0, mac-aarch64`. */
+export const hledgerVersion = (output: string) =>
+  /^hledger (?<version>\d+\.\d+(?:\.\d+)*)(?:[,\s]|$)/u.exec(output)?.groups
+    ?.version;
+
 export const hledgerSync = Effect.fn("Shared.hledgerSync")(function* (
   root: string,
 ) {
@@ -228,8 +232,7 @@ export const hledgerSync = Effect.fn("Shared.hledgerSync")(function* (
         }),
     ),
   );
-  const version = /^hledger (?<version>\d+\.\d+\.\d+)(?:[,\s]|$)/u.exec(output)
-    ?.groups?.version;
+  const version = hledgerVersion(output);
   if (version === undefined)
     return yield* new SharedRefError({
       message: "Could not parse the version reported by `hledger --version`",
