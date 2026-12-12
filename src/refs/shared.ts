@@ -8,7 +8,6 @@ import * as Schema from "effect/Schema";
 import * as M4lDocs from "./m4l-docs.ts";
 import * as Process from "./process.ts";
 import * as ReaperDocs from "./reaper-docs.ts";
-import * as ShopifyDocs from "./shopify-docs.ts";
 
 class SharedRefError extends Schema.TaggedError<SharedRefError>()(
   "SharedRefError",
@@ -90,16 +89,6 @@ const download = (root: string, name: string, url: string) =>
         "--strip-components=1",
       ]);
     }),
-  );
-
-export const shopifyDocsStatus = (root: string) =>
-  presence(root, "shopify-docs");
-export const shopifyDocsSync = (root: string) =>
-  replace(root, "shopify-docs", ShopifyDocs.downloadInto).pipe(
-    Effect.map(
-      (destination) =>
-        `shopify-docs: downloaded latest developer docs and Flow manual (${destination})`,
-    ),
   );
 
 export const m4lDocsStatus = (root: string) => presence(root, "m4l-docs");
@@ -308,42 +297,6 @@ export const cursorPluginsSync = Effect.fn("Shared.cursorPluginsSync")(
     return `cursor-plugins: downloaded main (${destination})`;
   },
 );
-
-export const shopifyStatus = (root: string) => presence(root, "shopify-cli");
-
-export const shopifySync = Effect.fn("Shared.shopifySync")(function* (
-  root: string,
-) {
-  const output = yield* Process.run(".", "shopify", ["version"]).pipe(
-    Effect.mapError(
-      () =>
-        new SharedRefError({
-          message:
-            "Cannot read the installed Shopify CLI version; ensure `shopify version` works on your PATH",
-        }),
-    ),
-  );
-  const version = yield* Schema.decodeUnknownEffect(
-    Schema.String.check(
-      Schema.isPattern(
-        /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u,
-      ),
-    ),
-  )(output).pipe(
-    Effect.mapError(
-      () =>
-        new SharedRefError({
-          message: "Could not parse the version reported by `shopify version`",
-        }),
-    ),
-  );
-  const destination = yield* download(
-    root,
-    "shopify-cli",
-    `https://codeload.github.com/Shopify/cli/tar.gz/refs/tags/${version}`,
-  );
-  return `shopify-cli: downloaded ${version} (${destination})`;
-});
 
 const Toolchain = Schema.fromJsonString(
   Schema.Struct({
