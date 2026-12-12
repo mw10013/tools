@@ -60,9 +60,7 @@ const sharedReferences = [
   "cloudflare-cli",
   "chrome-devtools",
   "t3code",
-  "shopify-cli",
   "cursor-plugins",
-  "shopify-docs",
   "m4l-docs",
   "reaper-docs",
   "hledger",
@@ -126,14 +124,8 @@ const status = Command.make(
       Match.when("t3code", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.t3Status)),
       ),
-      Match.when("shopify-cli", () =>
-        sharedDirectory.pipe(Effect.flatMap(Shared.shopifyStatus)),
-      ),
       Match.when("cursor-plugins", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.cursorPluginsStatus)),
-      ),
-      Match.when("shopify-docs", () =>
-        sharedDirectory.pipe(Effect.flatMap(Shared.shopifyDocsStatus)),
       ),
       Match.when("m4l-docs", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.m4lDocsStatus)),
@@ -203,14 +195,8 @@ const sync = Command.make(
       Match.when("t3code", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.t3Sync)),
       ),
-      Match.when("shopify-cli", () =>
-        sharedDirectory.pipe(Effect.flatMap(Shared.shopifySync)),
-      ),
       Match.when("cursor-plugins", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.cursorPluginsSync)),
-      ),
-      Match.when("shopify-docs", () =>
-        sharedDirectory.pipe(Effect.flatMap(Shared.shopifyDocsSync)),
       ),
       Match.when("m4l-docs", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.m4lDocsSync)),
@@ -243,15 +229,6 @@ const sync = Command.make(
     {
       command: "vpx ./refs.ts sync cloudflare-docs",
       description: "Replace shared docs with a fresh production snapshot",
-    },
-    {
-      command: "vpx ./refs.ts sync shopify-cli",
-      description: "Download source matching the installed Shopify CLI",
-    },
-    {
-      command: "vpx ./refs.ts sync shopify-docs",
-      description:
-        "Refresh developer docs, Flow manual, images, and Polaris code",
     },
     {
       command: "vpx ./refs.ts sync vite-plus",
