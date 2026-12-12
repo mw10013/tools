@@ -33,11 +33,6 @@ export const sources = {
     dependency: "@distilled.cloud/stripe",
     tag: "v",
   },
-  graphql: {
-    repository: "graphql/graphql-js",
-    dependency: "graphql",
-    tag: "v",
-  },
   stylex: {
     repository: "meta/stylex",
     dependency: "@stylexjs/stylex",
