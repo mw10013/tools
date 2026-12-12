@@ -55,30 +55,30 @@ const init = Command.make(
   ]),
 );
 
+const sharedReferences = [
+  "cloudflare-docs",
+  "cloudflare-cli",
+  "chrome-devtools",
+  "t3code",
+  "shopify-cli",
+  "cursor-plugins",
+  "shopify-docs",
+  "m4l-docs",
+  "reaper-docs",
+  "hledger",
+  "vite-plus",
+  "vite",
+  "vitest",
+] as const;
+const projectReferences = Object.keys(Project.sources) as Project.Reference[];
+
 const source = {
   reference: Argument.Literals("reference", [
-    "astryx",
-    "effect",
-    "cloudflare-docs",
-    "cloudflare-cli",
-    "chrome-devtools",
-    "t3code",
-    "shopify-cli",
-    "cursor-plugins",
-    "shopify-docs",
-    "m4l-docs",
-    "reaper-docs",
-    "hledger",
-    "vite-plus",
-    "vite",
-    "vitest",
-    "alchemy",
-    "distilled",
-    "stylex",
-    "xstate",
+    ...projectReferences,
+    ...sharedReferences,
   ]).pipe(
     Argument.withDescription(
-      "Reference to inspect or download; omitted selects all declared project dependencies",
+      `Reference to inspect or download; omitted selects all declared project dependencies. Project: ${projectReferences.join(", ")}. Shared: ${sharedReferences.join(", ")}`,
     ),
     Argument.optional,
   ),
@@ -229,7 +229,7 @@ const sync = Command.make(
 ).pipe(
   Command.withShortDescription("Download or synchronize reference sources"),
   Command.withDescription(
-    "Without a reference name, initialize refs and sync all supported dependencies declared in the project. Named project sync also initializes refs automatically. Unchanged pins reuse existing snapshots. Astryx, Effect, Alchemy, Distilled, StyleX, and XState follow project dependency pins. Vite+, Vite, and Vitest follow the global Vite+ toolchain. Cloudflare docs and Cursor Plugins download fresh branch archives to the shared directory on every sync. Cloudflare CLI, Chrome DevTools, Shopify CLI, and T3 Code follow their installed versions. T3 Code reads the macOS nightly app version. Shopify docs refreshes latest developer docs and the Flow manual with local images and Polaris runtime code. M4L docs refreshes the Max for Live guide, Live Object Model, and v8 and Node for Max APIs with local images. hledger downloads the source matching the installed hledger version.",
+    "Without a reference name, initialize refs and sync all supported dependencies declared in the project. Named project sync also initializes refs automatically. Unchanged pins reuse existing snapshots. Project references follow the project's dependency pins. Shared references download to the shared directory: tool sources match the installed version, and docs and branch archives refresh on every sync.",
   ),
   Command.withExamples([
     {
