@@ -40,10 +40,10 @@ const withProject = <A, E, R>(
 
 describe("references", () => {
   it("keeps scoped package names out of reference and directory names", () => {
-    expect(Project.sources["yielded-auth"]).toStrictEqual({
-      repository: "yielded-dev/auth",
-      dependency: "@yielded/auth",
-      tag: "@yielded/auth@",
+    expect(Project.sources.astryx).toStrictEqual({
+      repository: "meta/astryx",
+      dependency: "@astryxdesign/core",
+      tag: "v",
     });
     expect(
       (Object.keys(Project.sources) as Project.Reference[]).filter(
@@ -52,103 +52,50 @@ describe("references", () => {
     ).toStrictEqual([]);
   });
 
-  it("accepts both Yielded Auth packages, preferring @yielded/auth", () => {
-    expect(Project.acceptedDependencies("yielded-auth")).toStrictEqual([
-      "@yielded/auth",
-      "@yielded/auth-persistence",
-    ]);
-  });
-
-  it("still accepts either Playwright package", () => {
-    expect(Project.acceptedDependencies("playwright")).toStrictEqual([
-      "@playwright/test",
-      "playwright",
-    ]);
-  });
-
-  it("uses the single declared dependency for other references", () => {
-    expect(Project.acceptedDependencies("effect")).toStrictEqual(["effect"]);
-  });
-
-  it("builds per-package tags with their scope intact", () => {
-    expect(Project.tagRef("yielded-auth", "0.1.0-beta.48")).toBe(
-      "refs/tags/@yielded/auth@0.1.0-beta.48",
-    );
+  it("builds release tags from each reference's prefix", () => {
+    expect(Project.tagRef("astryx", "0.7.19")).toBe("refs/tags/v0.7.19");
     expect(Project.tagRef("effect", "4.1.2")).toBe("refs/tags/effect@4.1.2");
-    expect(Project.tagRef("playwright", "1.58.0")).toBe("refs/tags/v1.58.0");
   });
 });
 
 layer(NodeServices.layer)("Project.version", (it) => {
-  it.effect("reads the pinned prerelease of the preferred package", () =>
+  it.effect("reads an exact prerelease pin", () =>
+    withProject({ dependencies: { xstate: "6.0.0-beta.12" } }, (root) =>
+      Effect.gen(function* () {
+        expect(yield* Project.version(root, "xstate")).toBe("6.0.0-beta.12");
+      }),
+    ),
+  );
+
+  it.effect("reads a devDependencies pin", () =>
     withProject(
-      {
-        dependencies: {
-          "@yielded/auth": "0.1.0-beta.48",
-          "@yielded/auth-persistence": "0.1.0-beta.48",
-        },
-      },
+      { devDependencies: { "@astryxdesign/core": "0.7.19" } },
       (root) =>
         Effect.gen(function* () {
-          expect(yield* Project.version(root, "yielded-auth")).toBe(
-            "0.1.0-beta.48",
-          );
+          expect(yield* Project.version(root, "astryx")).toBe("0.7.19");
         }),
     ),
   );
 
-  it.effect("prefers @yielded/auth when both packages are pinned", () =>
-    withProject(
-      {
-        dependencies: {
-          "@yielded/auth": "0.1.0-beta.48",
-          "@yielded/auth-persistence": "0.1.0-beta.49",
-        },
-      },
-      (root) =>
-        Effect.gen(function* () {
-          expect(yield* Project.version(root, "yielded-auth")).toBe(
-            "0.1.0-beta.48",
-          );
-        }),
-    ),
-  );
-
-  it.effect("accepts @yielded/auth-persistence on its own", () =>
-    withProject(
-      { devDependencies: { "@yielded/auth-persistence": "0.1.0-beta.48" } },
-      (root) =>
-        Effect.gen(function* () {
-          expect(yield* Project.version(root, "yielded-auth")).toBe(
-            "0.1.0-beta.48",
-          );
-        }),
-    ),
-  );
-
-  it.effect("names the preferred package when neither is declared", () =>
+  it.effect("names the package when it is not declared", () =>
     withProject({ dependencies: { xstate: "5.0.0" } }, (root) =>
       Effect.gen(function* () {
-        const exit = yield* Effect.exit(Project.version(root, "yielded-auth"));
+        const exit = yield* Effect.exit(Project.version(root, "astryx"));
         expect(failureMessage(exit)).toBe(
-          `${path.join(root, "package.json")}: @yielded/auth is not declared`,
+          `${path.join(root, "package.json")}: @astryxdesign/core is not declared`,
         );
       }),
     ),
   );
 
   it.effect("rejects a prerelease range instead of resolving it", () =>
-    withProject(
-      { dependencies: { "@yielded/auth": "^0.1.0-beta.48" } },
-      (root) =>
-        Effect.gen(function* () {
-          const exit = yield* Effect.exit(
-            Project.version(root, "yielded-auth"),
-          );
-          expect(failureMessage(exit)).toBe(
-            `${path.join(root, "package.json")}: @yielded/auth must have an exact version pin`,
-          );
-        }),
+    withProject({ dependencies: { xstate: "^6.0.0-beta.12" } }, (root) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(Project.version(root, "xstate"));
+        expect(failureMessage(exit)).toBe(
+          `${path.join(root, "package.json")}: xstate must have an exact version pin`,
+        );
+      }),
     ),
   );
 });
