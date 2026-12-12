@@ -64,8 +64,6 @@ const source = {
     "chrome-devtools",
     "t3code",
     "shopify-cli",
-    "shopify-session-storage-do",
-    "effect-extensions",
     "cursor-plugins",
     "shopify-docs",
     "m4l-docs",
@@ -74,19 +72,11 @@ const source = {
     "vite-plus",
     "vite",
     "vitest",
-    "tanstack-start",
-    "tanstack-form",
-    "better-auth",
     "alchemy",
     "distilled",
-    "playwright",
-    "shopify-app-js",
     "graphql",
-    "graphql-yoga",
     "stylex",
-    "foldkit",
     "xstate",
-    "yielded-auth",
   ]).pipe(
     Argument.withDescription(
       "Reference to inspect or download; omitted selects all declared project dependencies",
@@ -111,19 +101,11 @@ const status = Command.make(
         Match.is(
           "astryx",
           "effect",
-          "tanstack-start",
-          "tanstack-form",
-          "better-auth",
           "alchemy",
           "distilled",
-          "playwright",
-          "shopify-app-js",
           "graphql",
-          "graphql-yoga",
           "stylex",
-          "foldkit",
           "xstate",
-          "yielded-auth",
         ),
         (reference) => Project.status(project, reference),
       ),
@@ -148,14 +130,6 @@ const status = Command.make(
       ),
       Match.when("shopify-cli", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.shopifyStatus)),
-      ),
-      Match.when("shopify-session-storage-do", () =>
-        sharedDirectory.pipe(
-          Effect.flatMap(Shared.shopifySessionStorageDoStatus),
-        ),
-      ),
-      Match.when("effect-extensions", () =>
-        sharedDirectory.pipe(Effect.flatMap(Shared.effectExtensionsStatus)),
       ),
       Match.when("cursor-plugins", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.cursorPluginsStatus)),
@@ -207,19 +181,11 @@ const sync = Command.make(
         Match.is(
           "astryx",
           "effect",
-          "tanstack-start",
-          "tanstack-form",
-          "better-auth",
           "alchemy",
           "distilled",
-          "playwright",
-          "shopify-app-js",
           "graphql",
-          "graphql-yoga",
           "stylex",
-          "foldkit",
           "xstate",
-          "yielded-auth",
         ),
         (reference) => Project.sync(project, reference),
       ),
@@ -242,14 +208,6 @@ const sync = Command.make(
       ),
       Match.when("shopify-cli", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.shopifySync)),
-      ),
-      Match.when("shopify-session-storage-do", () =>
-        sharedDirectory.pipe(
-          Effect.flatMap(Shared.shopifySessionStorageDoSync),
-        ),
-      ),
-      Match.when("effect-extensions", () =>
-        sharedDirectory.pipe(Effect.flatMap(Shared.effectExtensionsSync)),
       ),
       Match.when("cursor-plugins", () =>
         sharedDirectory.pipe(Effect.flatMap(Shared.cursorPluginsSync)),
@@ -274,7 +232,7 @@ const sync = Command.make(
 ).pipe(
   Command.withShortDescription("Download or synchronize reference sources"),
   Command.withDescription(
-    "Without a reference name, initialize refs and sync all supported dependencies declared in the project. Named project sync also initializes refs automatically. Unchanged pins reuse existing snapshots. Astryx, Effect, TanStack Start/Form, Better Auth, Alchemy, Playwright, Shopify App JS, GraphQL.js, GraphQL Yoga, StyleX, and Yielded Auth follow project dependency pins. Vite+, Vite, and Vitest follow the global Vite+ toolchain. Cloudflare docs, Shopify Session Storage DO, Effect Extensions, and Cursor Plugins download fresh branch archives to the shared directory on every sync. Cloudflare CLI, Chrome DevTools, Shopify CLI, and T3 Code follow their installed versions. T3 Code reads the macOS nightly app version. Shopify docs refreshes latest developer docs and the Flow manual with local images and Polaris runtime code. M4L docs refreshes the Max for Live guide, Live Object Model, and v8 and Node for Max APIs with local images. hledger downloads the source matching the installed hledger version.",
+    "Without a reference name, initialize refs and sync all supported dependencies declared in the project. Named project sync also initializes refs automatically. Unchanged pins reuse existing snapshots. Astryx, Effect, Alchemy, Distilled, GraphQL.js, StyleX, and XState follow project dependency pins. Vite+, Vite, and Vitest follow the global Vite+ toolchain. Cloudflare docs and Cursor Plugins download fresh branch archives to the shared directory on every sync. Cloudflare CLI, Chrome DevTools, Shopify CLI, and T3 Code follow their installed versions. T3 Code reads the macOS nightly app version. Shopify docs refreshes latest developer docs and the Flow manual with local images and Polaris runtime code. M4L docs refreshes the Max for Live guide, Live Object Model, and v8 and Node for Max APIs with local images. hledger downloads the source matching the installed hledger version.",
   ),
   Command.withExamples([
     {
@@ -304,8 +262,8 @@ const sync = Command.make(
         "Download source matching global Vite+; vite and vitest use its bundled versions",
     },
     {
-      command: "vpx ./refs.ts -p /path/to/project sync tanstack-start",
-      description: "Download source matching the project's TanStack Start pin",
+      command: "vpx ./refs.ts -p /path/to/project sync alchemy",
+      description: "Download source matching the project's Alchemy pin",
     },
   ]),
 );

@@ -23,26 +23,6 @@ export const sources = {
     dependency: "effect",
     tag: "effect@",
   },
-  "tanstack-start": {
-    repository: "TanStack/router",
-    dependency: "@tanstack/react-start",
-    tag: "@tanstack/react-start@",
-  },
-  "tanstack-form": {
-    repository: "TanStack/form",
-    dependency: "@tanstack/react-form",
-    tag: "@tanstack/react-form@",
-  },
-  "better-auth": {
-    repository: "better-auth/better-auth",
-    dependency: "better-auth",
-    tag: "v",
-  },
-  playwright: {
-    repository: "microsoft/playwright",
-    dependency: "@playwright/test",
-    tag: "v",
-  },
   alchemy: {
     repository: "alchemy-run/alchemy",
     dependency: "alchemy",
@@ -53,53 +33,23 @@ export const sources = {
     dependency: "@distilled.cloud/stripe",
     tag: "v",
   },
-  "shopify-app-js": {
-    repository: "Shopify/shopify-app-js",
-    dependency: "@shopify/shopify-api",
-    tag: "@shopify/shopify-api@",
-  },
   graphql: {
     repository: "graphql/graphql-js",
     dependency: "graphql",
     tag: "v",
-  },
-  "graphql-yoga": {
-    repository: "graphql-hive/graphql-yoga",
-    dependency: "graphql-yoga",
-    tag: "graphql-yoga@",
   },
   stylex: {
     repository: "meta/stylex",
     dependency: "@stylexjs/stylex",
     tag: "",
   },
-  foldkit: {
-    repository: "foldkit/foldkit",
-    dependency: "foldkit",
-    tag: "foldkit@",
-  },
   xstate: {
     repository: "statelyai/xstate",
     dependency: "xstate",
     tag: "xstate@",
   },
-  "yielded-auth": {
-    repository: "yielded-dev/auth",
-    dependency: "@yielded/auth",
-    tag: "@yielded/auth@",
-  },
 } as const;
 export type Reference = keyof typeof sources;
-
-/** References that accept more than one declaring dependency, most preferred first. */
-const accepted: Partial<Record<Reference, readonly string[]>> = {
-  playwright: ["@playwright/test", "playwright"],
-  "yielded-auth": ["@yielded/auth", "@yielded/auth-persistence"],
-};
-
-/** Dependencies that can declare a reference, most preferred first. */
-export const acceptedDependencies = (reference: Reference) =>
-  accepted[reference] ?? [sources[reference].dependency];
 
 /** Upstream release tag ref for a reference's exact version. */
 export const tagRef = (reference: Reference, version: string) =>
@@ -124,14 +74,11 @@ const Manifest = Schema.fromJsonString(
     ),
   }),
 );
-const declaredDependency = (
-  manifest: typeof Manifest.Type,
-  reference: Reference,
-) => {
-  return acceptedDependencies(reference).find(
-    (dependency) =>
-      manifest.dependencies?.[dependency] !== undefined ||
-      manifest.devDependencies?.[dependency] !== undefined,
+const declares = (manifest: typeof Manifest.Type, reference: Reference) => {
+  const { dependency } = sources[reference];
+  return (
+    manifest.dependencies?.[dependency] !== undefined ||
+    manifest.devDependencies?.[dependency] !== undefined
   );
 };
 
@@ -176,8 +123,7 @@ export const version = Effect.fn("Project.version")(function* (
     yield* fs.readFileString(file),
     file,
   );
-  const dependency =
-    declaredDependency(manifest, reference) ?? sources[reference].dependency;
+  const { dependency } = sources[reference];
   let pin =
     manifest.dependencies?.[dependency] ??
     manifest.devDependencies?.[dependency];
@@ -353,7 +299,7 @@ const requireCompatibleWorktrees = Effect.fn(
           yield* fs.readFileString(path.join(directory, "package.json")),
           "package.json",
         );
-        if (declaredDependency(manifest, reference) === undefined) return;
+        if (!declares(manifest, reference)) return;
         const have = yield* version(directory, reference);
         if (have !== expected)
           return yield* new RefError({
@@ -495,8 +441,8 @@ const matching = Effect.fn("Project.matching")(function* (directory: string) {
     yield* fs.readFileString(file),
     file,
   );
-  return (Object.keys(sources) as Reference[]).filter(
-    (reference) => declaredDependency(manifest, reference) !== undefined,
+  return (Object.keys(sources) as Reference[]).filter((reference) =>
+    declares(manifest, reference),
   );
 });
 

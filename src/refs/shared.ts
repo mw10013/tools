@@ -295,34 +295,6 @@ export const cloudflareSync = Effect.fn("Shared.cloudflareSync")(function* (
   return `cloudflare-docs: downloaded production (${destination})`;
 });
 
-export const shopifySessionStorageDoStatus = (root: string) =>
-  presence(root, "shopify-session-storage-do");
-
-export const shopifySessionStorageDoSync = Effect.fn(
-  "Shared.shopifySessionStorageDoSync",
-)(function* (root: string) {
-  const destination = yield* download(
-    root,
-    "shopify-session-storage-do",
-    "https://codeload.github.com/optizio/shopify-session-storage-do/tar.gz/refs/heads/main",
-  );
-  return `shopify-session-storage-do: downloaded main (${destination})`;
-});
-
-export const effectExtensionsStatus = (root: string) =>
-  presence(root, "effect-extensions");
-
-export const effectExtensionsSync = Effect.fn("Shared.effectExtensionsSync")(
-  function* (root: string) {
-    const destination = yield* download(
-      root,
-      "effect-extensions",
-      "https://codeload.github.com/RyanCallahan312/effect-extensions/tar.gz/refs/heads/main",
-    );
-    return `effect-extensions: downloaded main (${destination})`;
-  },
-);
-
 export const cursorPluginsStatus = (root: string) =>
   presence(root, "cursor-plugins");
 
