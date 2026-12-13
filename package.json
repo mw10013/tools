@@ -5,27 +5,22 @@
   "description": "CLI tools and automation",
   "type": "module",
   "imports": {
-    "#refs/*": "./src/refs/*",
     "#tts/*": "./src/tts/*",
     "#wt/*": "./src/wt/*"
   },
   "scripts": {
     "prepare": "vp config",
-    "refs": "vpx ./refs.ts",
     "tts": "vpx ./tts.ts",
     "wt": "vpx ./wt.ts"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.2",
-    "effect": "4.1.2",
-    "linkedom": "0.18.12",
-    "turndown": "7.2.4"
+    "effect": "4.1.2"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.2",
     "@mw10013/rigging": "0.10.0",
     "@types/node": "24.19.2",
-    "@types/turndown": "5.0.6",
     "typescript": "7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:",
