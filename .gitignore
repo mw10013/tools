@@ -2,7 +2,6 @@ node_modules/
 coverage/
 *.tsbuildinfo
 .DS_Store
-/refs
 /tmp/
 /.playwright-cli
 .vitest/
