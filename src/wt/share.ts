@@ -1,8 +1,8 @@
 /**
  * What a linked worktree takes from the main checkout, the files git does not
- * carry: every untracked `.env`, `.env.<suffix>` and `refs` directory, at any
- * depth, is symlinked to the same relative path, so each app's values and the
- * reference sources exist once and an edit in any checkout is seen by all.
+ * carry: every untracked `.env` and `.env.<suffix>`, at any depth, is symlinked
+ * to the same relative path, so each app's values exist once and an edit in any
+ * checkout is seen by all.
  *
  * @module
  */
@@ -30,7 +30,6 @@ export interface Share {
 }
 
 const ENV_FILE = /(?:^|\/)\.env(?:\.[^/]+)?$/u;
-const REFS_DIRECTORY = /(?:^|\/)refs\/$/u;
 
 /**
  * The untracked paths of `main` to share, symlinks left out. `--directory`
@@ -50,10 +49,8 @@ export const discover = Effect.fn("Share.discover")(function* (main: string) {
     .split("\0")
     .filter(
       (entry) =>
-        (ENV_FILE.test(entry) || REFS_DIRECTORY.test(entry)) &&
-        !entry.split("/").includes("node_modules"),
+        ENV_FILE.test(entry) && !entry.split("/").includes("node_modules"),
     )
-    .map((entry) => entry.replace(/\/$/u, ""))
     .toSorted();
   const paths = yield* Effect.filter(candidates, (entry) =>
     fs
