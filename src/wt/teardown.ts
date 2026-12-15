@@ -30,10 +30,7 @@ const SKIPPED = new Set(["node_modules", ".git"]);
 const byName = (entries: readonly FileSystem.DirectoryEntry[]) =>
   entries.toSorted((a, b) => a.name.localeCompare(b.name));
 
-/**
- * Symlinks are not followed, so the shared `refs` link never reaches into the
- * main checkout.
- */
+/** Symlinks are not followed, so a linked directory never reaches outside the worktree. */
 export const discover = Effect.fn("Teardown.discover")(function* (
   worktree: string,
 ) {

@@ -76,7 +76,7 @@ describe("Teardown.discover", () => {
         path.join(elsewhere, ".rigging/servers/dev/record.json"),
         "{}",
       );
-      fs.symlinkSync(elsewhere, path.join(root, "refs"));
+      fs.symlinkSync(elsewhere, path.join(root, "linked"));
       expect(await discover()).toStrictEqual([]);
     } finally {
       fs.rmSync(elsewhere, { recursive: true, force: true });

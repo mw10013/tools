@@ -59,28 +59,23 @@ afterEach(() => {
 });
 
 describe("discover", () => {
-  it("finds a single app's .env, .env.<suffix> and refs", async () => {
-    commit({ ".gitignore": "/refs\n.env\n.env.*\n", "package.json": "{}" });
+  it("finds a single app's .env and .env.<suffix>", async () => {
+    commit({ ".gitignore": ".env\n.env.*\n", "package.json": "{}" });
     write(main, ".env", "A=1\n");
     write(main, ".env.staging", "S=1\n");
-    write(main, "refs/effect/README.md");
-    expect(await discovered()).toStrictEqual([".env", ".env.staging", "refs"]);
+    expect(await discovered()).toStrictEqual([".env", ".env.staging"]);
   });
 
   it("finds an app's files at any depth in a monorepo", async () => {
     commit({
-      ".gitignore": "refs/\n.env\n.env.*\nnode_modules/\n",
+      ".gitignore": ".env\n.env.*\nnode_modules/\n",
       "apps/x/package.json": "{}",
     });
     write(main, "apps/x/.env", "A=1\n");
     write(main, "apps/x/.env.staging", "S=1\n");
-    write(main, "apps/x/refs/effect/README.md");
-    write(main, "refs/alchemy/README.md");
     expect(await discovered()).toStrictEqual([
       "apps/x/.env",
       "apps/x/.env.staging",
-      "apps/x/refs",
-      "refs",
     ]);
   });
 
@@ -100,7 +95,6 @@ describe("discover", () => {
     });
     write(main, "node_modules/pkg/.env", "A=1\n");
     write(main, "apps/x/node_modules/pkg/.env", "A=1\n");
-    write(main, "apps/x/node_modules/refs/index.js");
     expect(await discovered()).toStrictEqual([]);
   });
 
@@ -111,7 +105,6 @@ describe("discover", () => {
       path.join(scratch, "elsewhere/.env"),
       path.join(main, ".env"),
     );
-    fs.symlinkSync(path.join(scratch, "elsewhere"), path.join(main, "refs"));
     expect(await discovered()).toStrictEqual([]);
   });
 });
@@ -119,13 +112,12 @@ describe("discover", () => {
 describe("share", () => {
   beforeEach(() => {
     commit({
-      ".gitignore": "refs/\n.env\n.env.*\n",
+      ".gitignore": ".env\n.env.*\n",
       "apps/x/package.json": "{}",
     });
     write(main, ".env", "A=1\n");
     write(main, "apps/x/.env", "X=1\n");
     write(main, "apps/x/.env.staging", "S=1\n");
-    write(main, "refs/effect/README.md");
   });
 
   const linkOf = (file: string) => {
@@ -141,7 +133,7 @@ describe("share", () => {
   it("links each share whose parent folder the worktree has", async () => {
     fs.mkdirSync(path.join(worktree, "apps/x"), { recursive: true });
     expect(Exit.isSuccess(await share())).toBe(true);
-    for (const file of [".env", "apps/x/.env", "apps/x/.env.staging", "refs"])
+    for (const file of [".env", "apps/x/.env", "apps/x/.env.staging"])
       expect(linkOf(file)).toBe(path.join(main, file));
   });
 
@@ -181,12 +173,12 @@ describe("share", () => {
   });
 
   it("refuses a link that points elsewhere", async () => {
-    fs.symlinkSync(path.join(scratch, "nowhere"), path.join(worktree, "refs"));
+    fs.symlinkSync(path.join(scratch, "nowhere"), path.join(worktree, ".env"));
     expect(failure(await share())).toStrictEqual(
       Option.some(
         new Share.SharedPathError({
-          path: path.join(worktree, "refs"),
-          expected: path.join(main, "refs"),
+          path: path.join(worktree, ".env"),
+          expected: path.join(main, ".env"),
         }),
       ),
     );

@@ -82,8 +82,8 @@ wt list
 
 `new` starts from origin's default branch after a fetch, with no upstream, so
 the first push names the branch (`git push -u origin HEAD`). It symlinks every
-untracked `.env`, `.env.<suffix>` (`.env.staging`, not the tracked
-`.env.example`) and `refs` directory the main checkout has, at any depth outside
+untracked `.env` and `.env.<suffix>` (`.env.staging`, not the tracked
+`.env.example`) the main checkout has, at any depth outside
 `node_modules` (`apps/testbed/.env` as well as `.env`), to the same path in the
 worktree, when the worktree has that path's folder. A worktree's `.env` is the
 main checkout's file, so an edit in either is seen by every checkout. With a `package.json` it runs `vp install --frozen-lockfile`. It runs

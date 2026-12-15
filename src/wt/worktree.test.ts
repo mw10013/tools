@@ -253,7 +253,7 @@ describe("wt init", () => {
   const shareMain = () => {
     fs.writeFileSync(
       path.join(repo, ".gitignore"),
-      "/refs\n.env\n.env.*\n!.env.example\n",
+      ".env\n.env.*\n!.env.example\n",
     );
     fs.writeFileSync(path.join(repo, ".env.example"), "A=\n");
     git(repo, "add", ".");
@@ -261,14 +261,13 @@ describe("wt init", () => {
     git(repo, "push", "--quiet", "origin", "main");
     fs.writeFileSync(path.join(repo, ".env"), "A=1\nB=2\n");
     fs.writeFileSync(path.join(repo, ".env.staging"), "S=1\n");
-    fs.mkdirSync(path.join(repo, "refs"));
   };
 
-  it("links refs and untracked .env files, leaving tracked ones", async () => {
+  it("links untracked .env files, leaving tracked ones", async () => {
     shareMain();
     const exit = await create(["shared"]);
     const worktree = Exit.isSuccess(exit) ? exit.value.path : "";
-    for (const name of [".env", ".env.staging", "refs"])
+    for (const name of [".env", ".env.staging"])
       expect(fs.readlinkSync(path.join(worktree, name))).toBe(
         path.join(repo, name),
       );
