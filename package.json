@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "4.2.1",
-    "@mw10013/rigging": "0.15.1",
+    "@mw10013/rigging": "0.16.0",
     "@types/node": "24.19.2",
     "typescript": "7.0.2",
     "vite": "catalog:",
