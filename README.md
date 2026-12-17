@@ -76,7 +76,8 @@ wt new pr 123 --exact         # fail instead of adding -2 when the name is taken
 wt new hotfix --from origin/production
 wt rm                         # the worktree you are in; or wt rm <name|path|branch>
 wt rm --force                 # discard unlanded commits; uncommitted changes still refuse
-wt init                       # link the main checkout's shared files again, after one is added
+wt init                       # initialize an existing linked worktree or refresh it
+wt cleanup                    # stop servers and orphans, keep the checkout and branch
 wt list
 ```
 
@@ -86,13 +87,28 @@ untracked `.env` and `.env.<suffix>` (`.env.staging`, not the tracked
 `.env.example`) the main checkout has, at any depth outside
 `node_modules` (`apps/testbed/.env` as well as `.env`), to the same path in the
 worktree, when the worktree has that path's folder. A worktree's `.env` is the
-main checkout's file, so an edit in either is seen by every checkout. With a `package.json` it runs `vp install --frozen-lockfile`. It runs
-no package script, so a repo needs no worktree hooks, and a worktree made by
-another tool works the same. `init` only shares again. A copy of a shared file identical to the main
+main checkout's file, so an edit in either is seen by every checkout.
+
+Run `wt init` when starting in an existing linked worktree, including one made by
+another tool. Both `new` and `init` refresh links and run
+`vp install --frozen-lockfile` for a root `package.json`. After success,
+`node_modules/.wt-install` records a fingerprint of dependency inputs, including
+workspace manifests and the lockfile. Repeat runs skip installation when the
+fingerprint matches. Run `vp install --frozen-lockfile` directly to repair a
+partially damaged installation. No worktree hooks are required.
+
+A copy of a shared file identical to the main
 checkout's, as an older `wt` left `.env`, becomes the link; any other file, or a
-link pointing elsewhere, fails rather than being replaced. `rm` removes only landed work: no commits
+link pointing elsewhere, fails rather than being replaced.
+
+`wt cleanup [name|path|branch]` stops Rigging servers and orphan processes in a
+linked worktree, even with uncommitted changes. It leaves the checkout and branch
+in place. Use it before another tool deletes the checkout. Both `init` and
+`cleanup` default to the current worktree and refuse the main checkout.
+
+`rm` removes only landed work: no commits
 beyond origin's default branch, or a merged pull request whose head is the
-branch's tip, which is what a squash merge leaves. It then tears down every app
+branch's tip, which is what a squash merge leaves. It then runs the same cleanup, stopping every app
 in the worktree, at any depth outside `node_modules` and `.git`: `rigging server
 stop <name>` with that folder's own `node_modules/.bin/rigging` for each
 `.rigging/servers/<name>/record.json` (or, with no such bin, a stop of the
