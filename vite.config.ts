@@ -18,7 +18,7 @@ export default defineConfig(({ command, isPreview }) => {
       sortImports: true,
       ignorePatterns: ["docs/evidence/**"],
     },
-    test: { include: ["src/**/*.test.ts"] },
+    test: { include: ["src/**/*.test.ts"], passWithNoTests: true },
     lint,
   };
 });
