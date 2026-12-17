@@ -4,13 +4,23 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
+import * as Server from "@mw10013/rigging/core/server";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { parseWorktrees } from "./git.ts";
 import * as Worktree from "./worktree.ts";
+
+vi.mock("@mw10013/rigging/core/server", { spy: true });
 
 const git = (directory: string, ...args: string[]) =>
   execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
@@ -285,52 +295,27 @@ describe("wt rm", () => {
   });
 
   describe("teardown", () => {
-    let calls: string;
-    let savedPath: string | undefined;
-
-    const fake = (program: string, exitCode: number) => {
-      const bin = path.join(scratch, "bin");
-      fs.mkdirSync(bin, { recursive: true });
-      const file = path.join(bin, program);
-      fs.writeFileSync(
-        file,
-        `#!/bin/sh\necho "${program} $* in $(pwd -P)" >> "${calls}"\nexit ${String(exitCode)}\n`,
-      );
-      fs.chmodSync(file, 0o755);
-    };
-
     const appWithServer = async (name: string) => {
-      fs.mkdirSync(path.join(repo, "apps", "x"), { recursive: true });
-      fs.writeFileSync(path.join(repo, "apps", "x", "package.json"), "{}\n");
-      git(repo, "add", ".");
-      git(repo, "commit", "--quiet", "-m", "app");
-      git(repo, "push", "--quiet", "origin", "main");
       const exit = await create([name]);
-      const worktree = Exit.isSuccess(exit) ? exit.value.path : "";
-      const app = path.join(worktree, "apps", "x");
-      const server = path.join(app, ".rigging", "servers", "dev");
-      fs.mkdirSync(server, { recursive: true });
-      fs.writeFileSync(path.join(app, ".rigging", ".gitignore"), "*\n");
-      fs.writeFileSync(path.join(server, "record.json"), "{}\n");
-      fake("rigging", 0);
-      const bin = path.join(app, "node_modules", ".bin");
-      fs.mkdirSync(bin, { recursive: true });
-      fs.writeFileSync(path.join(app, "node_modules", ".gitignore"), "*\n");
-      fs.symlinkSync(
-        path.join(scratch, "bin", "rigging"),
-        path.join(bin, "rigging"),
+      if (Exit.isFailure(exit)) throw new Error("worktree creation failed");
+      const directory = exit.value.path;
+      const app = path.join(directory, "apps", "x");
+      fs.mkdirSync(app, { recursive: true });
+      vi.mocked(Server.stopAllServers).mockReturnValue(
+        Effect.succeed([{ dir: app, name: "dev" }]),
       );
-      return worktree;
+      return directory;
     };
 
-    beforeEach(() => {
-      calls = path.join(scratch, "calls.log");
-      savedPath = process.env.PATH;
-      process.env.PATH = `${path.join(scratch, "bin")}:${savedPath ?? ""}`;
-    });
+    const failStop = () =>
+      vi
+        .mocked(Server.stopAllServers)
+        .mockReturnValue(
+          Effect.fail(new Server.InvalidServerRecordError({ path: "invalid" })),
+        );
 
     afterEach(() => {
-      process.env.PATH = savedPath;
+      vi.mocked(Server.stopAllServers).mockReset();
     });
 
     it("wt cleanup stops a nested server without touching dirty work or the branch", async () => {
@@ -346,12 +331,12 @@ describe("wt rm", () => {
       });
       expect(fs.readFileSync(file, "utf8")).toBe("in progress");
       expect(git(directory, "branch", "--show-current")).toBe("keep");
-      fake("rigging", 1);
+      failStop();
       expect(
         failureTag(
           await runEffect(Worktree.cleanup(repo, Option.some("keep"))),
         ),
-      ).toBe("CommandFailedError");
+      ).toBe("InvalidServerRecordError");
     }, 30_000);
 
     it("wt cleanup refuses the main checkout", async () => {
@@ -360,7 +345,7 @@ describe("wt rm", () => {
       ).toBe("MainCheckoutError");
     });
 
-    it("stops a nested app's server from the app's folder, then removes", async () => {
+    it("asks Rigging to stop the checkout before removal", async () => {
       const worktree = await appWithServer("teardown");
       const removed = await remove("teardown");
       expect(Exit.isSuccess(removed) && removed.value.steps).toStrictEqual([
@@ -368,17 +353,14 @@ describe("wt rm", () => {
         "git worktree remove",
         "git branch -D",
       ]);
-      const app = path.join(worktree, "apps", "x");
-      expect(fs.readFileSync(calls, "utf8")).toBe(
-        `rigging server stop dev in ${app}\n`,
-      );
+      expect(Server.stopAllServers).toHaveBeenCalledWith(worktree);
       expect(fs.existsSync(worktree)).toBe(false);
     }, 30_000);
 
     it("keeps the worktree and branch when a teardown step fails", async () => {
       const worktree = await appWithServer("held");
-      fake("rigging", 1);
-      expect(failureTag(await remove("held"))).toBe("CommandFailedError");
+      failStop();
+      expect(failureTag(await remove("held"))).toBe("InvalidServerRecordError");
       expect(fs.existsSync(worktree)).toBe(true);
       expect(git(repo, "branch", "--list", "held")).not.toBe("");
     }, 30_000);

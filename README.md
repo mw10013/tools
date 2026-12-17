@@ -117,13 +117,11 @@ in place. Use it before another tool deletes the checkout. Both `init` and
 
 By default, `rm` requires the worktree tip to be reachable from origin's default
 branch. For squash merges it also accepts a PR merged into that branch when
-the PR head matches the current worktree tip. It runs the same cleanup for every app
-in the worktree, at any depth outside `node_modules` and `.git`: `rigging server
-stop <name>` with that folder's own `node_modules/.bin/rigging` for each
-`.rigging/servers/<name>/record.json` (or, with no such bin, a stop of the
-recorded process group). A failed step stops `rm` before it
-removes anything. Then it stops what the worktree left running, removes the
-worktree and deletes the branch. After `wt rm` from inside the worktree, `cd`
+the PR head matches the current worktree tip. Both `cleanup` and `rm`
+use Rigging's `stopAllServers` API to stop servers throughout the checkout,
+even when the target's dependencies are missing. If Rigging fails, `rm` keeps
+the checkout and branch. After stopping any remaining orphan processes, `rm`
+removes the worktree and deletes the branch. After `wt rm` from inside the worktree, `cd`
 out: the directory is gone.
 
 `new`, `init`, `cleanup`, `rm` and `list --json` print one JSON document on stdout
