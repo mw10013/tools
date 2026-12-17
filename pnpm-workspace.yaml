@@ -9,7 +9,7 @@ overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
 minimumReleaseAgeExclude:
-  - "@mw10013/rigging@0.20.0"
+  - "@mw10013/rigging"
   - "@voidzero-dev/vite-plus-core@8.4.2000"
   - "@voidzero-dev/vite-plus-darwin-arm64@1.10.0"
   - "@voidzero-dev/vite-plus-darwin-x64@1.10.0"
