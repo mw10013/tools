@@ -1,3 +1,4 @@
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -99,14 +100,17 @@ export const refExists = Effect.fn("Git.refExists")(function* (
 export const fetchOrigin = Effect.fn("Git.fetchOrigin")(function* (
   repository: Repository,
 ) {
-  if (!repository.hasOrigin) return false;
+  if (!repository.hasOrigin) return;
   const output = yield* capture(repository.root, "git", [
     "fetch",
     "--quiet",
     "--prune",
     "origin",
   ]);
-  return output.exitCode === 0;
+  if (output.exitCode !== 0)
+    yield* Console.error(
+      "wt: warning: fetch from origin failed, using local refs that may be stale",
+    );
 });
 
 export const baseRef = Effect.fn("Git.baseRef")(function* (
@@ -149,7 +153,11 @@ export const commitsAhead = Effect.fn("Git.commitsAhead")(function* (
 
 const MergedPullRequests = Schema.fromJsonString(
   Schema.Array(
-    Schema.Struct({ number: Schema.Int, headRefOid: Schema.String }),
+    Schema.Struct({
+      number: Schema.Int,
+      baseRefName: Schema.String,
+      headRefOid: Schema.String,
+    }),
   ),
 );
 
@@ -158,8 +166,10 @@ export const mergedPullRequest = Effect.fn("Git.mergedPullRequest")(function* (
   repository: Repository,
   branch: string,
   head: string,
+  base: string,
 ) {
-  if (!repository.hasOrigin) return Option.none<number>();
+  if (!repository.hasOrigin || !base.startsWith("origin/"))
+    return Option.none<number>();
   const output = yield* capture(repository.root, "gh", [
     "pr",
     "list",
@@ -168,13 +178,20 @@ export const mergedPullRequest = Effect.fn("Git.mergedPullRequest")(function* (
     "--state",
     "merged",
     "--json",
-    "number,headRefOid",
+    "number,baseRefName,headRefOid",
   ]);
   if (output.exitCode !== 0) return Option.none<number>();
   return Option.map(
     Option.flatMap(
       Schema.decodeUnknownOption(MergedPullRequests)(output.stdout),
-      (prs) => Option.fromNullishOr(prs.find((pr) => pr.headRefOid === head)),
+      (prs) =>
+        Option.fromNullishOr(
+          prs.find(
+            (pr) =>
+              pr.headRefOid === head &&
+              pr.baseRefName === base.slice("origin/".length),
+          ),
+        ),
     ),
     (pr) => pr.number,
   );
