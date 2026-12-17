@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import * as os from "node:os";
 
+import { stopAllServers } from "@mw10013/rigging/core/server";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,7 +20,6 @@ import { firstFree, fromWords, NAME_MAX, type WorktreeName } from "./name.ts";
 import { describeOrphan, orphansIn, stopOrphans } from "./orphans.ts";
 import { run, stream } from "./process.ts";
 import { share } from "./share.ts";
-import * as Teardown from "./teardown.ts";
 
 export class InvalidNameError extends Schema.TaggedError<InvalidNameError>()(
   "InvalidNameError",
@@ -302,9 +302,11 @@ const find = Effect.fn("Worktree.find")(function* (
 });
 
 const stop = Effect.fn("Worktree.stop")(function* (directory: string) {
-  const steps = yield* Teardown.run(
-    yield* Teardown.discover(directory),
-    directory,
+  const path = yield* Path.Path;
+  const servers = yield* stopAllServers(directory);
+  const steps = servers.map(
+    ({ dir, name }) =>
+      `rigging server stop ${name} in ${path.relative(directory, dir) || "."}`,
   );
   // What is still running inside the worktree with no owner, a leaked workerd for one, would
   // keep working in a directory that no longer exists.
