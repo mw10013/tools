@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -55,6 +55,127 @@ const create = (words: string[], exact = false) =>
 
 const remove = (target: string, force = false) =>
   runEffect(Worktree.remove(repo, Option.some(target), { force }));
+
+const cli = (...args: string[]) =>
+  spawnSync(
+    process.execPath,
+    [path.resolve(import.meta.dirname, "../../wt.ts"), ...args],
+    {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${scratch}:${process.env.PATH ?? ""}` },
+    },
+  );
+
+describe("wt CLI", () => {
+  it("warns on stderr when using cached refs but stays quiet without origin", () => {
+    git(repo, "remote", "set-url", "origin", path.join(scratch, "missing"));
+    const created = cli("new", "offline");
+    expect(created.status, created.stderr).toBe(0);
+    expect(created.stderr).toContain("fetch from origin failed");
+    expect(JSON.parse(created.stdout)).toMatchObject({ base: "origin/main" });
+    const removed = cli("rm", "offline");
+    expect(removed.status, removed.stderr).toBe(0);
+    expect(removed.stderr).toContain("fetch from origin failed");
+    git(repo, "remote", "remove", "origin");
+    const local = cli("new", "local");
+    expect(local.status, local.stderr).toBe(0);
+    expect(local.stderr).not.toContain("warning");
+    expect(JSON.parse(local.stdout)).toMatchObject({ base: "main" });
+  }, 30_000);
+
+  it("preserves a conflicting file and identifies the share step", () => {
+    fs.writeFileSync(path.join(repo, ".env"), "branch value");
+    git(repo, "add", "-f", ".env");
+    git(repo, "commit", "-qm", "branch config");
+    git(repo, "branch", "other");
+    git(repo, "rm", "-q", ".env");
+    git(repo, "commit", "-qm", "untrack config");
+    fs.writeFileSync(path.join(repo, ".env"), "local value");
+    const failed = cli("new", "conflict", "--from", "other");
+    expect(failed.status, failed.stderr).toBe(1);
+    expect(JSON.parse(failed.stdout)).toMatchObject({
+      error: {
+        _tag: "SetupFailedError",
+        step: "share",
+        recovery: "wt init conflict",
+      },
+    });
+    expect(
+      fs.readFileSync(
+        path.join(scratch, "worktrees", "demo", "conflict", ".env"),
+        "utf8",
+      ),
+    ).toBe("branch value");
+  }, 30_000);
+
+  it("reports the retained checkout and resumes installation there", () => {
+    fs.writeFileSync(path.join(repo, "package.json"), "{}");
+    git(repo, "add", "package.json");
+    git(repo, "commit", "-qm", "package");
+    git(repo, "push", "-q", "origin", "main");
+    const vp = path.join(scratch, "vp");
+    fs.writeFileSync(vp, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const failed = cli("new", "retry");
+    const directory = path.join(scratch, "worktrees", "demo", "retry");
+    expect(failed.status, failed.stderr).toBe(1);
+    expect(JSON.parse(failed.stdout)).toMatchObject({
+      wt: 1,
+      error: {
+        _tag: "SetupFailedError",
+        path: directory,
+        branch: "retry",
+        step: "vp install",
+        recovery: "wt init retry",
+      },
+    });
+    expect(failed.stderr).toContain("wt init retry");
+    fs.writeFileSync(path.join(directory, "notes"), "keep");
+    fs.writeFileSync(vp, "#!/bin/sh\nmkdir -p node_modules\n");
+    const resumed = cli("init", "retry");
+    expect(resumed.status, resumed.stderr).toBe(0);
+    expect(JSON.parse(resumed.stdout)).toMatchObject({
+      path: directory,
+      steps: ["share", "vp install"],
+    });
+    expect(fs.readFileSync(path.join(directory, "notes"), "utf8")).toBe("keep");
+  }, 30_000);
+
+  it("only accepts a merged PR for the default branch and exact current tip", () => {
+    git(repo, "push", "-q", "origin", "main:trunk");
+    git(repo, "remote", "set-head", "origin", "trunk");
+    const created = cli("new", "topic");
+    expect(created.status, created.stderr).toBe(0);
+    const directory = path.join(scratch, "worktrees", "demo", "topic");
+    git(directory, "commit", "--allow-empty", "-qm", "work");
+    const pr = (baseRefName: string) => {
+      const headRefOid = git(directory, "rev-parse", "HEAD");
+      fs.writeFileSync(
+        path.join(scratch, "gh"),
+        `#!/bin/sh
+echo '${JSON.stringify([{ number: 7, baseRefName, headRefOid }])}'
+`,
+        { mode: 0o755 },
+      );
+    };
+    pr("feature");
+    expect(JSON.parse(cli("rm", "topic").stdout)).toMatchObject({
+      error: { _tag: "UnlandedWorkError" },
+    });
+    pr("trunk");
+    git(directory, "commit", "--allow-empty", "-qm", "later");
+    expect(JSON.parse(cli("rm", "topic").stdout)).toMatchObject({
+      error: { _tag: "UnlandedWorkError" },
+    });
+    pr("trunk");
+    const removed = cli("rm", "topic");
+    expect(removed.status, removed.stderr).toBe(0);
+    expect(JSON.parse(removed.stdout)).toMatchObject({
+      landed: "merged in PR #7",
+    });
+    expect(fs.existsSync(directory)).toBe(false);
+  }, 30_000);
+});
 
 describe("parseWorktrees", () => {
   it("reads the main checkout, a branch and a detached HEAD", () => {

@@ -2,7 +2,7 @@ import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 /**
- * The CLI. Each command prints one JSON document on stdout, `{ wt: 1, ... }`,
+ * The CLI. Commands except plain list print one JSON document on stdout, `{ wt: 1, ... }`,
  * success or failure; human lines go to stderr. A typed failure exits 1, a
  * usage error 2. Version 1 only grows.
  *

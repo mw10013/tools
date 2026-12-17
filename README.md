@@ -78,11 +78,16 @@ wt rm                         # the worktree you are in; or wt rm <name|path|bra
 wt rm --force                 # discard unlanded commits; uncommitted changes still refuse
 wt init                       # initialize an existing linked worktree or refresh it
 wt cleanup                    # stop servers and orphans, keep the checkout and branch
-wt list
+wt list                       # table
+wt list --json                # structured output
 ```
 
 `new` starts from origin's default branch after a fetch, with no upstream, so
-the first push names the branch (`git push -u origin HEAD`). It symlinks every
+the first push names the branch (`git push -u origin HEAD`). If fetching fails,
+`new` and `rm` warn on stderr and continue with potentially stale local refs.
+Repositories without origin use local refs without a warning.
+
+`new` symlinks every
 untracked `.env` and `.env.<suffix>` (`.env.staging`, not the tracked
 `.env.example`) the main checkout has, at any depth outside
 `node_modules` (`apps/testbed/.env` as well as `.env`), to the same path in the
@@ -97,6 +102,10 @@ workspace manifests and the lockfile. Repeat runs skip installation when the
 fingerprint matches. Run `vp install --frozen-lockfile` directly to repair a
 partially damaged installation. No worktree hooks are required.
 
+If setup fails after creation, `new` keeps the worktree. Its `SetupFailedError`
+includes `path`, `branch`, `step`, `detail` and a `recovery` command. Fix the cause
+and run `wt init <branch>` to resume. Repeating `wt new` may create a second checkout.
+
 A copy of a shared file identical to the main
 checkout's, as an older `wt` left `.env`, becomes the link; any other file, or a
 link pointing elsewhere, fails rather than being replaced.
@@ -106,9 +115,9 @@ linked worktree, even with uncommitted changes. It leaves the checkout and branc
 in place. Use it before another tool deletes the checkout. Both `init` and
 `cleanup` default to the current worktree and refuse the main checkout.
 
-`rm` removes only landed work: no commits
-beyond origin's default branch, or a merged pull request whose head is the
-branch's tip, which is what a squash merge leaves. It then runs the same cleanup, stopping every app
+By default, `rm` requires the worktree tip to be reachable from origin's default
+branch. For squash merges it also accepts a PR merged into that branch when
+the PR head matches the current worktree tip. It runs the same cleanup for every app
 in the worktree, at any depth outside `node_modules` and `.git`: `rigging server
 stop <name>` with that folder's own `node_modules/.bin/rigging` for each
 `.rigging/servers/<name>/record.json` (or, with no such bin, a stop of the
@@ -117,10 +126,12 @@ removes anything. Then it stops what the worktree left running, removes the
 worktree and deletes the branch. After `wt rm` from inside the worktree, `cd`
 out: the directory is gone.
 
-Each command prints one JSON document on stdout, `{ "wt": 1, ... }`, and its
-progress on stderr. A typed failure exits 1 with `{ "wt": 1, "error": { "_tag",
-"message", ... } }`; a usage error exits 2. `$WT_ROOT` moves the worktrees
-root.
+`new`, `init`, `cleanup`, `rm` and `list --json` print one JSON document on stdout
+(`{ "wt": 1, ... }`) on success (exit 0). Plain `list` prints a table. Progress
+and warnings go to stderr. Typed command failures, including those from plain
+`list`, exit 1 with `{ "wt": 1, "error": { "_tag", "message", ... } }` on stdout.
+Help and version output are text (exit 0). Usage errors show help and exit 2.
+Set `$WT_ROOT` to change where worktrees are created.
 
 Put it on PATH with `~/.local/bin/wt`:
 

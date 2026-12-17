@@ -71,7 +71,22 @@ export class UnlandedWorkError extends Schema.TaggedError<UnlandedWorkError>()(
   { branch: Schema.String, base: Schema.String, commits: Schema.Int },
 ) {
   override get message() {
-    return `${this.branch} has ${String(this.commits)} commit(s) not on ${this.base} and no merged pull request at its tip; land it, or pass --force to discard it`;
+    return `${this.branch} has ${String(this.commits)} commit(s) not on ${this.base} and no pull request merging its tip into ${this.base}; land it, or pass --force to discard it`;
+  }
+}
+
+export class SetupFailedError extends Schema.TaggedError<SetupFailedError>()(
+  "SetupFailedError",
+  {
+    path: Schema.String,
+    branch: Schema.String,
+    step: Schema.Literals(["share", "vp install"]),
+    detail: Schema.String,
+    recovery: Schema.String,
+  },
+) {
+  override get message() {
+    return `Created ${this.branch} at ${this.path}, but ${this.step} failed: ${this.detail}. Fix the problem and run ${this.recovery}`;
   }
 }
 
@@ -133,7 +148,7 @@ export const create = Effect.fn("Worktree.create")(function* (
     base,
   ]);
   yield* Console.error(`wt: created ${worktree} on ${branch} from ${base}`);
-  const initialized = yield* setup(worktree, repository.root);
+  const initialized = yield* setup(worktree, repository.root, branch);
   return {
     ...initialized,
     branch,
@@ -190,11 +205,33 @@ const installKey = Effect.fn("Worktree.installKey")(function* (
 const setup = Effect.fn("Worktree.setup")(function* (
   directory: string,
   main: string,
+  branch?: WorktreeName,
 ) {
+  const failure =
+    (step: SetupFailedError["step"]) =>
+    <E extends { readonly message: string }>(error: E) =>
+      branch === undefined
+        ? error
+        : new SetupFailedError({
+            path: directory,
+            branch,
+            step,
+            detail: error.message,
+            recovery: `wt init ${branch}`,
+          });
+  yield* share(directory, main).pipe(Effect.mapError(failure("share")));
+  const installed = yield* install(directory).pipe(
+    Effect.mapError(failure("vp install")),
+  );
+  return {
+    path: directory,
+    steps: installed ? ["share", "vp install"] : ["share"],
+  };
+});
+
+const install = Effect.fn("Worktree.install")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  yield* share(directory, main);
-  const steps = ["share"];
   if (yield* fs.exists(path.join(directory, "package.json"))) {
     const modules = path.join(directory, "node_modules");
     const receipt = path.join(modules, ".wt-install");
@@ -203,11 +240,11 @@ const setup = Effect.fn("Worktree.setup")(function* (
     if (!Option.contains(previous, key)) {
       if (Option.isSome(previous)) yield* fs.remove(receipt);
       yield* stream(directory, "vp", ["install", "--frozen-lockfile"]);
-      steps.push("vp install");
       if (yield* fs.exists(modules)) yield* fs.writeFileString(receipt, key);
+      return true;
     }
   }
-  return { path: directory, steps };
+  return false;
 });
 
 const linked = Effect.fn("Worktree.linked")(function* (
@@ -319,6 +356,7 @@ export const remove = Effect.fn("Worktree.remove")(function* (
           repository,
           worktree.branch.value,
           worktree.head,
+          base,
         )
       : Option.none<number>();
     if (Option.isSome(pr)) landed = `merged in PR #${String(pr.value)}`;
