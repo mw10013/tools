@@ -212,6 +212,33 @@ describe("wt rm", () => {
       process.env.PATH = savedPath;
     });
 
+    it("wt cleanup stops a nested server without touching dirty work or the branch", async () => {
+      const directory = await appWithServer("keep");
+      const file = path.join(directory, "notes");
+      fs.writeFileSync(file, "in progress");
+      const cleaned = await runEffect(
+        Worktree.cleanup(path.join(directory, "apps"), Option.none()),
+      );
+      expect(Exit.isSuccess(cleaned) && cleaned.value).toStrictEqual({
+        path: directory,
+        steps: ["rigging server stop dev in apps/x"],
+      });
+      expect(fs.readFileSync(file, "utf8")).toBe("in progress");
+      expect(git(directory, "branch", "--show-current")).toBe("keep");
+      fake("rigging", 1);
+      expect(
+        failureTag(
+          await runEffect(Worktree.cleanup(repo, Option.some("keep"))),
+        ),
+      ).toBe("CommandFailedError");
+    }, 30_000);
+
+    it("wt cleanup refuses the main checkout", async () => {
+      expect(
+        failureTag(await runEffect(Worktree.cleanup(repo, Option.none()))),
+      ).toBe("MainCheckoutError");
+    });
+
     it("stops a nested app's server from the app's folder, then removes", async () => {
       const worktree = await appWithServer("teardown");
       const removed = await remove("teardown");
@@ -288,19 +315,54 @@ describe("wt init", () => {
     ).toBe("SharedPathError");
   }, 30_000);
 
-  it("only shares, running no package script", async () => {
-    const exit = await create(["scripted"]);
-    const worktree = Exit.isSuccess(exit) ? exit.value.path : "";
-    const marker = path.join(scratch, "ran");
+  it("initializes a Git-created checkout, retries failures and skips unchanged installs", async () => {
+    shareMain();
+    const directory = path.join(scratch, "external");
+    git(repo, "worktree", "add", "--quiet", "--detach", directory);
+    const bin = path.join(scratch, "bin");
+    fs.mkdirSync(bin);
     fs.writeFileSync(
-      path.join(worktree, "package.json"),
-      JSON.stringify({ scripts: { "worktree:init": `touch ${marker}` } }),
+      path.join(bin, "vp"),
+      `#!/bin/sh
+set -e
+test -L .env
+echo "$*" >> calls
+test ! -f fail
+mkdir -p node_modules
+`,
+      { mode: 0o755 },
     );
-    const initialized = await runEffect(Worktree.init(worktree, Option.none()));
-    expect(
-      Exit.isSuccess(initialized) && initialized.value.steps,
-    ).toStrictEqual(["share"]);
-    expect(fs.existsSync(marker)).toBe(false);
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}:${saved ?? ""}`;
+    const init = async () => {
+      const result = await runEffect(Worktree.init(directory, Option.none()));
+      return Exit.isSuccess(result) ? result.value.steps : failureTag(result);
+    };
+    try {
+      expect(await init()).toStrictEqual(["share"]);
+      fs.writeFileSync(path.join(directory, "package.json"), "{}");
+      expect(await init()).toStrictEqual(["share", "vp install"]);
+      fs.writeFileSync(path.join(repo, ".env.local"), "B=2");
+      expect(await init()).toStrictEqual(["share"]);
+      expect(fs.readlinkSync(path.join(directory, ".env.local"))).toBe(
+        path.join(repo, ".env.local"),
+      );
+      fs.writeFileSync(path.join(directory, "pnpm-lock.yaml"), "changed");
+      fs.writeFileSync(path.join(directory, "fail"), "");
+      expect(await init()).toBe("CommandFailedError");
+      fs.unlinkSync(path.join(directory, "fail"));
+      expect(await init()).toStrictEqual(["share", "vp install"]);
+      fs.mkdirSync(path.join(directory, "app"));
+      fs.writeFileSync(path.join(directory, "app/package.json"), "{}");
+      expect(await init()).toStrictEqual(["share", "vp install"]);
+      fs.rmSync(path.join(directory, "node_modules"), { recursive: true });
+      expect(await init()).toStrictEqual(["share", "vp install"]);
+      expect(fs.readFileSync(path.join(directory, "calls"), "utf8")).toBe(
+        "install --frozen-lockfile\n".repeat(5),
+      );
+    } finally {
+      process.env.PATH = saved;
+    }
   }, 30_000);
 
   it("refuses the main checkout", async () => {

@@ -97,15 +97,17 @@ const create = Command.make(
   ]),
 );
 
+const worktreeTarget = Argument.String("worktree").pipe(
+  Argument.optional,
+  Argument.withDescription(
+    "A path, directory name or branch; default the worktree you are in",
+  ),
+);
+
 const remove = Command.make(
   "rm",
   {
-    target: Argument.String("worktree").pipe(
-      Argument.optional,
-      Argument.withDescription(
-        "A path, directory name or branch; default the worktree you are in",
-      ),
-    ),
+    target: worktreeTarget,
     force: Flag.Boolean("force").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
@@ -126,18 +128,23 @@ const remove = Command.make(
 const init = Command.make(
   "init",
   {
-    target: Argument.String("worktree").pipe(
-      Argument.optional,
-      Argument.withDescription(
-        "A path, directory name or branch; default the worktree you are in",
-      ),
-    ),
+    target: worktreeTarget,
   },
   ({ target }) =>
     run(Worktree.init(".", target), (initialized) => printJson(initialized)),
 ).pipe(
   Command.withShortDescription(
-    "Share again: link the main checkout's untracked .env and .env.* at any depth",
+    "Link shared .env files and install dependencies when needed",
+  ),
+);
+
+const cleanup = Command.make(
+  "cleanup",
+  { target: worktreeTarget },
+  ({ target }) => run(Worktree.cleanup(".", target), printJson),
+).pipe(
+  Command.withShortDescription(
+    "Stop servers and orphan processes, keeping the worktree and branch",
   ),
 );
 
@@ -191,5 +198,5 @@ export const command = Command.make("wt").pipe(
   Command.withDescription(
     "Make and remove git worktrees for tasks, in any repository.",
   ),
-  Command.withSubcommands([create, init, remove, list]),
+  Command.withSubcommands([create, init, cleanup, remove, list]),
 );

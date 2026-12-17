@@ -4,6 +4,7 @@
  *
  * @module
  */
+import { createHash } from "node:crypto";
 import * as os from "node:os";
 
 import * as Console from "effect/Console";
@@ -132,26 +133,88 @@ export const create = Effect.fn("Worktree.create")(function* (
     base,
   ]);
   yield* Console.error(`wt: created ${worktree} on ${branch} from ${base}`);
-  const steps: string[] = ["git worktree add"];
-  yield* share(worktree, repository.root);
-  steps.push("share");
-  if (yield* fs.exists(path.join(worktree, "package.json"))) {
-    yield* stream(worktree, "vp", ["install", "--frozen-lockfile"]);
-    steps.push("vp install");
-  }
-  return { path: worktree, branch, base, steps } satisfies Created;
+  const initialized = yield* setup(worktree, repository.root);
+  return {
+    ...initialized,
+    branch,
+    base,
+    steps: ["git worktree add", ...initialized.steps],
+  } satisfies Created;
 });
 
-export interface Initialized {
-  readonly path: string;
-  readonly steps: readonly string[];
-}
+// Keep the receipt with the installation so deleting node_modules invalidates it.
+const installKey = Effect.fn("Worktree.installKey")(function* (
+  directory: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const files = yield* run(directory, "git", [
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "--",
+    "package.json",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "package-lock.json",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
+    "patches/",
+  ]);
+  const hash = createHash("sha256");
+  for (const name of [
+    ...new Set([
+      ...files.split("\0"),
+      ".npmrc",
+      ".pnpmfile.cjs",
+      ".node-version",
+      ".nvmrc",
+    ]),
+  ].toSorted()) {
+    if (!name) continue;
+    const file = path.join(directory, name);
+    if (yield* fs.exists(file))
+      hash
+        .update(name)
+        .update("\0")
+        .update(yield* fs.readFile(file))
+        .update("\0");
+  }
+  return hash.digest("hex");
+});
 
-export const init = Effect.fn("Worktree.init")(function* (
+const setup = Effect.fn("Worktree.setup")(function* (
+  directory: string,
+  main: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* share(directory, main);
+  const steps = ["share"];
+  if (yield* fs.exists(path.join(directory, "package.json"))) {
+    const modules = path.join(directory, "node_modules");
+    const receipt = path.join(modules, ".wt-install");
+    const key = yield* installKey(directory);
+    const previous = yield* fs.readFileString(receipt).pipe(Effect.option);
+    if (!Option.contains(previous, key)) {
+      if (Option.isSome(previous)) yield* fs.remove(receipt);
+      yield* stream(directory, "vp", ["install", "--frozen-lockfile"]);
+      steps.push("vp install");
+      if (yield* fs.exists(modules)) yield* fs.writeFileString(receipt, key);
+    }
+  }
+  return { path: directory, steps };
+});
+
+const linked = Effect.fn("Worktree.linked")(function* (
+  repository: Git.Repository,
   directory: string,
   target: Option.Option<string>,
 ) {
-  const repository = yield* Git.repositoryOf(directory);
   const worktree = yield* find(
     repository,
     directory,
@@ -159,8 +222,16 @@ export const init = Effect.fn("Worktree.init")(function* (
   );
   if (worktree.main)
     return yield* new MainCheckoutError({ path: worktree.path });
-  yield* share(worktree.path, repository.root);
-  return { path: worktree.path, steps: ["share"] } satisfies Initialized;
+  return worktree;
+});
+
+export const init = Effect.fn("Worktree.init")(function* (
+  directory: string,
+  target: Option.Option<string>,
+) {
+  const repository = yield* Git.repositoryOf(directory);
+  const worktree = yield* linked(repository, directory, target);
+  return yield* setup(worktree.path, repository.root);
 });
 
 const find = Effect.fn("Worktree.find")(function* (
@@ -193,6 +264,35 @@ const find = Effect.fn("Worktree.find")(function* (
   );
 });
 
+const stop = Effect.fn("Worktree.stop")(function* (directory: string) {
+  const steps = yield* Teardown.run(
+    yield* Teardown.discover(directory),
+    directory,
+  );
+  // What is still running inside the worktree with no owner, a leaked workerd for one, would
+  // keep working in a directory that no longer exists.
+  const orphans = yield* Effect.sync(() => orphansIn(directory));
+  if (orphans.length > 0) {
+    yield* Effect.sync(() => {
+      stopOrphans(orphans);
+    });
+    yield* Console.error(
+      `wt: stopped what ${directory} left running: ${orphans.map(describeOrphan).join(", ")}`,
+    );
+    steps.push("stopped orphans");
+  }
+  return steps;
+});
+
+export const cleanup = Effect.fn("Worktree.cleanup")(function* (
+  directory: string,
+  target: Option.Option<string>,
+) {
+  const repository = yield* Git.repositoryOf(directory);
+  const worktree = yield* linked(repository, directory, target);
+  return { path: worktree.path, steps: yield* stop(worktree.path) };
+});
+
 export interface Removed {
   readonly path: string;
   readonly branch: Option.Option<string>;
@@ -206,13 +306,7 @@ export const remove = Effect.fn("Worktree.remove")(function* (
   options: { readonly force: boolean },
 ) {
   const repository = yield* Git.repositoryOf(directory);
-  const worktree = yield* find(
-    repository,
-    directory,
-    Option.getOrElse(target, () => "."),
-  );
-  if (worktree.main)
-    return yield* new MainCheckoutError({ path: worktree.path });
+  const worktree = yield* linked(repository, directory, target);
   if (yield* Git.isDirty(worktree.path))
     return yield* new UncommittedChangesError({ path: worktree.path });
   yield* Git.fetchOrigin(repository);
@@ -236,22 +330,7 @@ export const remove = Effect.fn("Worktree.remove")(function* (
         commits: ahead,
       });
   }
-  const steps = yield* Teardown.run(
-    yield* Teardown.discover(worktree.path),
-    worktree.path,
-  );
-  // What is still running inside the worktree with no owner, a leaked workerd for one, would
-  // keep working in a directory that no longer exists.
-  const orphans = yield* Effect.sync(() => orphansIn(worktree.path));
-  if (orphans.length > 0) {
-    yield* Effect.sync(() => {
-      stopOrphans(orphans);
-    });
-    yield* Console.error(
-      `wt: stopped what ${worktree.path} left running: ${orphans.map(describeOrphan).join(", ")}`,
-    );
-    steps.push("stopped orphans");
-  }
+  const steps = yield* stop(worktree.path);
   yield* run(repository.root, "git", ["worktree", "remove", worktree.path]);
   steps.push("git worktree remove");
   if (Option.isSome(worktree.branch)) {
