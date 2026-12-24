@@ -35,8 +35,8 @@ importers:
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
       '@mw10013/rigging':
-        specifier: 0.20.0
-        version: 0.20.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.0))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(vite-plus@1.10.0(@types/node@24.19.2)(@vitest/ui@5.1.2)(playwright@1.64.1)(typescript@7.0.2)(yaml@2.9.1))(vitest@5.1.2)
+        specifier: 0.26.0
+        version: 0.26.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.0))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(vite-plus@1.10.0(@types/node@24.19.2)(@vitest/ui@5.1.2)(playwright@1.64.1)(typescript@7.0.2)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -99,8 +99,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@mw10013/rigging@0.20.0':
-    resolution: {integrity: sha512-CZFgh821S9n3R4NuJqPMntHif7JdeerFOSeV8bfUW5aPTSxYOuTF93La+bof0oZNFcCbSELbQbTJ/cd1o/8K8g==}
+  '@mw10013/rigging@0.26.0':
+    resolution: {integrity: sha512-2cljmfjGDq6jLoI9YFgsYQElgHcHM0DvIhhJeaFv+0tsmwwLRfMb2PWppkltvDH8u93FihUa3M0OtMYsnDL6GA==}
     hasBin: true
     peerDependencies:
       '@alchemy.run/cloudflare': '>=2.0.0-beta.85 <3'
@@ -116,8 +116,6 @@ packages:
       '@alchemy.run/cloudflare':
         optional: true
       '@alchemy.run/github':
-        optional: true
-      '@effect/platform-node':
         optional: true
       '@vitest/browser-playwright':
         optional: true
@@ -1232,12 +1230,12 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@mw10013/rigging@0.20.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.0))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(vite-plus@1.10.0(@types/node@24.19.2)(@vitest/ui@5.1.2)(playwright@1.64.1)(typescript@7.0.2)(yaml@2.9.1))(vitest@5.1.2)':
+  '@mw10013/rigging@0.26.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.0))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(vite-plus@1.10.0(@types/node@24.19.2)(@vitest/ui@5.1.2)(playwright@1.64.1)(typescript@7.0.2)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
+      '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.0)
       effect: 4.2.1
       vite-plus: 1.10.0(@types/node@24.19.2)(@vitest/ui@5.1.2)(playwright@1.64.1)(typescript@7.0.2)(yaml@2.9.1)
     optionalDependencies:
-      '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.0)
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1)'
       vitest: 5.1.2(@types/node@24.19.2)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))
 
