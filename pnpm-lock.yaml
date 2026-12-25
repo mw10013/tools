@@ -31,9 +31,6 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
       '@mw10013/rigging':
         specifier: 0.26.0
         version: 0.26.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.0))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(vite-plus@1.10.0(@types/node@24.19.2)(@vitest/ui@5.1.2)(playwright@1.64.1)(typescript@7.0.2)(yaml@2.9.1))(vitest@5.1.2)
@@ -82,12 +79,6 @@ packages:
     peerDependencies:
       effect: ^4.2.1
       redis: '>=5.1.0 <7.0.0'
-
-  '@effect/vitest@4.2.1':
-    resolution: {integrity: sha512-7F/u/v1xbegPssiyTjGUzpFe2U0V/+jJ4I0KgPPjdc4HNHb35fDPJBWd57Ok8GdT2EDF9n8DIa6EHMcFCCFQfg==}
-    peerDependencies:
-      effect: ^4.2.1
-      vitest: 5.1.2
 
   '@jridgewell/resolve-uri@3.1.2':
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
@@ -1215,11 +1206,6 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
-
-  '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2)':
-    dependencies:
-      effect: 4.2.1
-      vitest: 5.1.2(@types/node@24.19.2)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.2)(typescript@7.0.2)(yaml@2.9.1))
 
   '@jridgewell/resolve-uri@3.1.2': {}
 

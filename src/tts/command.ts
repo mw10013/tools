@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -6,14 +5,10 @@ import * as Argument from "effect/cli/Argument";
 import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
-/**
- * `vp run tts`: Workers AI text to speech from the shell. `gen` speaks one line into an MP3 under
- * `tmp/tts/` ({@link synthesize}); `play` plays a recording through `mpv`. Credentials come from
- * the shell's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, not `.env`. Every `gen` is a
- * metered request: `--dry-run` previews it with no credentials, files or request.
- */
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 
 import {
@@ -91,8 +86,10 @@ const gen = Command.make(
               message: "Cannot choose or reserve the output folder.",
             }),
         });
-      const preview = yield* output(false);
-      if (!preview.endsWith(".mp3"))
+      if (
+        options.output._tag === "Some" &&
+        !resolve(REPO_ROOT, options.output.value).endsWith(".mp3")
+      )
         return yield* new SpeechError({
           message: "--output must end in .mp3.",
         });
@@ -106,7 +103,7 @@ const gen = Command.make(
               speaker: options.voice,
               text: options.text,
               characters,
-              output: preview,
+              output: yield* output(false),
               ...estimate(options.model, characters),
             },
             null,
@@ -176,28 +173,26 @@ const play = Command.make(
           message: "Playback path must end in .mp3.",
         });
       yield* Console.log(`Playing ${file} on ${device}`);
-      yield* Effect.tryPromise({
-        try: () =>
-          new Promise<void>((done, fail) => {
-            const child = spawn(
-              "mpv",
-              ["--no-config", "--no-video", `--audio-device=${device}`, file],
-              {
-                stdio: "inherit",
-              },
-            );
-            child.once("error", fail);
-            child.once("exit", (code) => {
-              if (code === 0) done();
-              else fail(new Error("Playback failed"));
-            });
-          }),
-        catch: () =>
-          new SpeechError({
-            message:
-              "Playback failed. Check the path and the output device; mpv must be installed (brew install mpv).",
-          }),
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const failure = new SpeechError({
+        message:
+          "Playback failed. Check the path and the output device; mpv must be installed (brew install mpv).",
       });
+      const code = yield* spawner
+        .exitCode(
+          ChildProcess.make(
+            "mpv",
+            ["--no-config", "--no-video", `--audio-device=${device}`, file],
+            {
+              stdin: "inherit",
+              stdout: "inherit",
+              stderr: "inherit",
+              detached: false,
+            },
+          ),
+        )
+        .pipe(Effect.mapError(() => failure));
+      if (code !== 0) return yield* failure;
     }).pipe(Effect.mapError(toUserError)),
 ).pipe(
   Command.withDescription(
