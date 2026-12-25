@@ -1,10 +1,3 @@
-/**
- * Workers AI text to speech: one Aura request per line, written as an MP3 that never replaces an
- * existing file. `vp run tts` calls {@link synthesize}.
- *
- * @module
- */
-
 import { randomUUID } from "node:crypto";
 import {
   link,
@@ -72,7 +65,7 @@ export const MODELS = {
   },
 } as const;
 
-export type ModelName = keyof typeof MODELS;
+type ModelName = keyof typeof MODELS;
 export const MODEL_NAMES = Object.keys(MODELS) as readonly ModelName[];
 export const VOICES: readonly string[] = [
   ...new Set(Object.values(MODELS).flatMap((model) => model.voices)),
@@ -81,7 +74,6 @@ export const VOICES: readonly string[] = [
 /** Every request's ceiling: past it the request is abandoned, though it may still be charged. */
 const DEADLINE_MS = 60_000;
 
-/** Responses are read in chunks up to this size, never buffered whole first. */
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
 export class SpeechError extends Schema.TaggedError<SpeechError>()(
@@ -96,7 +88,6 @@ export const countCharacters = (text: string): number =>
   // oxlint-disable-next-line typescript/no-misused-spread -- code points are the unit counted
   [...text].length;
 
-/** One request's text: at least one non-whitespace character and at most 500 code points. */
 export const SpeechText = Schema.String.check(
   Schema.makeFilter(
     (text: string) => /\S/u.test(text) || "text must contain non-whitespace",
@@ -107,28 +98,19 @@ export const SpeechText = Schema.String.check(
   ),
 );
 
-const AccountId = Schema.String.check(
-  Schema.isPattern(/^[a-f0-9]{32}$/iu, {
-    message: "CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal ID",
-  }),
-);
-
-/** The account whose Workers AI runs the request, from the shell's `CLOUDFLARE_ACCOUNT_ID`. */
-export const speechAccount = Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(
+const AccountId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{32}$/iu));
+export const speechAccount = Config.schema(
+  AccountId,
+  "CLOUDFLARE_ACCOUNT_ID",
+).pipe(
   Effect.mapError(
     () =>
       new SpeechError({
-        message: "Set CLOUDFLARE_ACCOUNT_ID in the environment.",
+        message: "Set CLOUDFLARE_ACCOUNT_ID to a 32-character hexadecimal ID.",
       }),
-  ),
-  Effect.flatMap((value) =>
-    Schema.decodeUnknownEffect(AccountId)(value).pipe(
-      Effect.mapError((error) => new SpeechError({ message: error.message })),
-    ),
   ),
 );
 
-/** The shell's Cloudflare token, `CLOUDFLARE_API_TOKEN`; never logged. */
 export const speechToken = Config.Redacted("CLOUDFLARE_API_TOKEN").pipe(
   Effect.mapError(
     () =>
@@ -142,49 +124,30 @@ export const speechToken = Config.Redacted("CLOUDFLARE_API_TOKEN").pipe(
   ),
 );
 
-/** What a call costs at the published rate, for a preview or a summary line. */
 export const estimate = (model: ModelName, characters: number) => ({
   estimatedNeurons:
     Math.round(characters * MODELS[model].neuronsPerCharacter * 100) / 100,
   estimatedUsd: characters * MODELS[model].usdPerCharacter,
 });
 
-/** Reads the body in chunks, failing once it passes {@link MAX_AUDIO_BYTES}. */
 const readAudio = async (response: Response): Promise<Uint8Array> => {
-  if (response.body === null)
-    throw new SpeechError({
-      message: "Cloudflare returned an empty audio body.",
-    });
-  const reader =
-    response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
   const chunks: Uint8Array[] = [];
   let size = 0;
-  try {
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
+  if (response.body) {
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
       if (size > MAX_AUDIO_BYTES)
         throw new SpeechError({
           message: "Audio exceeds the local 10 MiB limit.",
         });
-      chunks.push(part.value);
+      chunks.push(chunk);
     }
-  } finally {
-    await reader.cancel().catch(() => null);
-    reader.releaseLock();
   }
-  if (size === 0)
+  if (!size)
     throw new SpeechError({
       message: "Cloudflare returned an empty audio body.",
     });
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+  return Buffer.concat(chunks, size);
 };
 
 const isCode = (error: unknown, code: string) =>
@@ -207,45 +170,21 @@ export const synthesize = Effect.fn("Tts.synthesize")(function* (options: {
   readonly output: string;
 }) {
   const { account, token, model, speaker, text, output } = options;
-  if (!(MODELS[model].voices as readonly string[]).includes(speaker))
-    return yield* new SpeechError({
-      message: `voice ${speaker} is not supported with model ${model}. Choose: ${MODELS[model].voices.join(", ")}.`,
-    });
-  yield* Schema.decodeUnknownEffect(SpeechText)(text).pipe(
-    Effect.mapError((error) => new SpeechError({ message: error.message })),
-  );
   return yield* Effect.tryPromise({
     try: async (signal) => {
       const staging = resolve(dirname(output), `.speech-${randomUUID()}.part`);
-      let staged = false;
+      await mkdir(dirname(output), { recursive: true });
+      const existing = await lstat(output).catch((error: unknown) => {
+        if (!isCode(error, "ENOENT")) throw error;
+      });
+      if (existing)
+        throw new SpeechError({
+          message: `${output} already exists; choose another path.`,
+        });
+      await (await open(staging, "wx", 0o600)).close();
       try {
-        try {
-          await mkdir(dirname(output), { recursive: true });
-          const exists = await lstat(output).then(
-            () => true,
-            (error: unknown) => {
-              if (isCode(error, "ENOENT")) return false;
-              throw error;
-            },
-          );
-          if (exists)
-            throw new SpeechError({
-              message: `${output} already exists; choose another path.`,
-            });
-          await (await open(staging, "wx", 0o600)).close();
-          staged = true;
-        } catch (error) {
-          if (error instanceof SpeechError) throw error;
-          throw new SpeechError({
-            message: "Cannot prepare the output directory and staging file.",
-          });
-        }
-
         const started = performance.now();
-        const deadline = new AbortController();
-        const timer = setTimeout(() => {
-          deadline.abort();
-        }, DEADLINE_MS);
+        const deadline = AbortSignal.timeout(DEADLINE_MS);
         let bytes: Uint8Array;
         let ray: string | null;
         try {
@@ -254,7 +193,7 @@ export const synthesize = Effect.fn("Tts.synthesize")(function* (options: {
             {
               method: "POST",
               redirect: "error",
-              signal: AbortSignal.any([signal, deadline.signal]),
+              signal: AbortSignal.any([signal, deadline]),
               headers: {
                 Authorization: `Bearer ${Redacted.value(token)}`,
                 "Content-Type": "application/json",
@@ -287,12 +226,10 @@ export const synthesize = Effect.fn("Tts.synthesize")(function* (options: {
         } catch (error) {
           if (error instanceof SpeechError) throw error;
           throw new SpeechError({
-            message: deadline.signal.aborted
+            message: deadline.aborted
               ? "Speech request exceeded 60 seconds. It may have been charged; no retry was sent."
               : "Speech transport failed. It may have been charged; no retry was sent.",
           });
-        } finally {
-          clearTimeout(timer);
         }
 
         try {
@@ -325,24 +262,19 @@ export const synthesize = Effect.fn("Tts.synthesize")(function* (options: {
         );
         return { ...metadata, metadataSaved };
       } finally {
-        if (staged) await unlink(staging).catch(() => null);
+        await unlink(staging).catch(() => null);
       }
     },
     catch: (error) =>
       error instanceof SpeechError
         ? error
         : new SpeechError({
-            message: "Speech command failed; no automatic retry was sent.",
+            message: "Cannot prepare the output directory and staging file.",
           }),
   });
 });
 
-/**
- * A recording's folder and file name: Unicode letters and numbers kept, apostrophes removed,
- * other punctuation turned into one `-`, cut to 80 code points at a word boundary (a single
- * longer word is truncated). Text with none of those is `speech`.
- */
-export const speechExcerpt = (text: string): string => {
+const speechExcerpt = (text: string): string => {
   const slug = text
     .normalize("NFC")
     .toLowerCase()
@@ -358,75 +290,57 @@ export const speechExcerpt = (text: string): string => {
   return boundary > 0 ? prefix.slice(0, boundary) : prefix;
 };
 
-const readFolders = (root: string) =>
-  readdir(root, { withFileTypes: true }).catch((error: unknown) => {
-    if (isCode(error, "ENOENT")) return [];
-    throw error;
+const readFolders = async (root: string) => {
+  const entries = await readdir(root, { withFileTypes: true }).catch(
+    (error: unknown) => {
+      if (isCode(error, "ENOENT")) return [];
+      throw error;
+    },
+  );
+  return entries.flatMap((entry) => {
+    const match =
+      entry.isDirectory() &&
+      /^(?<day>\d{8})-(?<sequence>\d+)-/u.exec(entry.name);
+    return match
+      ? [
+          {
+            name: entry.name,
+            day: Number(match.groups?.day),
+            sequence: Number(match.groups?.sequence),
+          },
+        ]
+      : [];
   });
+};
 
-/**
- * Where `gen` writes by default: `<root>/<YYYYMMDD>-<NN>-<excerpt>/<excerpt>.mp3`, dated in UTC.
- * The daily number is one past the highest folder number that day, not the folder count. With
- * `reserve` the folder is made with an exclusive `mkdir` before the paid request, rescanning
- * after a collision; without it nothing is written and no number is used. Numbers have at least
- * two digits.
- */
+// Folders are numbered by UTC date, then one past that day's highest number.
 export const recordingOutput = async (
   root: string,
   text: string,
   reserve: boolean,
-  date = new Date(),
 ): Promise<string> => {
-  const day = date.toISOString().slice(0, 10).replaceAll("-", "");
+  const day = new Date().toISOString().slice(0, 10).replaceAll("-", "");
   const excerpt = speechExcerpt(text);
   if (reserve) await mkdir(root, { recursive: true });
-  while (true) {
-    const highest = (await readFolders(root)).reduce((maximum, entry) => {
-      const match = entry.isDirectory()
-        ? new RegExp(`^${day}-(\\d+)-`, "u").exec(entry.name)
-        : null;
-      return match ? Math.max(maximum, Number(match[1])) : maximum;
-    }, 0);
-    const folder = resolve(
-      root,
-      `${day}-${String(highest + 1).padStart(2, "0")}-${excerpt}`,
-    );
-    if (!reserve) return resolve(folder, `${excerpt}.mp3`);
-    try {
-      await mkdir(folder);
-      return resolve(folder, `${excerpt}.mp3`);
-    } catch (error) {
-      if (!isCode(error, "EEXIST")) throw error;
-    }
-  }
+  const highest = (await readFolders(root)).reduce(
+    (maximum, entry) =>
+      entry.day === Number(day) ? Math.max(maximum, entry.sequence) : maximum,
+    0,
+  );
+  const folder = resolve(
+    root,
+    `${day}-${String(highest + 1).padStart(2, "0")}-${excerpt}`,
+  );
+  if (reserve) await mkdir(folder);
+  return resolve(folder, `${excerpt}.mp3`);
 };
 
-/**
- * The newest recording under `root`: the greatest folder date, then daily number, not file
- * modification time; folders without an MP3 are skipped, and in a folder with several the first
- * name sorted wins. A `sequence` selects that daily number on the newest date that has one, and
- * never falls back to another number.
- */
 export const latestRecording = async (
   root: string,
   sequence?: number,
 ): Promise<string> => {
-  const candidates = (await readdir(root, { withFileTypes: true }))
-    .flatMap((entry) => {
-      const groups = entry.isDirectory()
-        ? /^(?<day>\d{8})-(?<sequence>\d+)-/u.exec(entry.name)?.groups
-        : undefined;
-      if (groups?.day === undefined || groups.sequence === undefined) return [];
-      if (sequence !== undefined && Number(groups.sequence) !== sequence)
-        return [];
-      return [
-        {
-          name: entry.name,
-          day: Number(groups.day),
-          sequence: Number(groups.sequence),
-        },
-      ];
-    })
+  const candidates = (await readFolders(root))
+    .filter((entry) => sequence === undefined || entry.sequence === sequence)
     .toSorted(
       (a, b) =>
         b.day - a.day ||

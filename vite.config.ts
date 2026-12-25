@@ -8,16 +8,13 @@ export default defineConfig(({ command, isPreview }) => {
     process.env.VITEST !== "true" &&
     process.env.VP_RUN !== "1"
   ) {
-    throw new Error("Use `vp run dev` to start the project dev server.");
+    throw new Error(
+      "tools has no dev server; run a tool with `vp run`, such as `vp run tts`.",
+    );
   }
 
   return {
-    // Evidence is kept as captured.
-    fmt: {
-      printWidth: 80,
-      sortImports: true,
-      ignorePatterns: ["docs/evidence/**"],
-    },
+    fmt: { printWidth: 80, sortImports: true },
     test: { include: ["src/**/*.test.ts"], passWithNoTests: true },
     lint,
   };
